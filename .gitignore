@@ -1,0 +1,25 @@
+# Vivado: carpetas generadas
+.Xil/
+*.cache/
+*.hw/
+*.ip_user_files/
+*.runs/
+*.sim/
+*.gen/
+xsim.dir/
+
+# Vivado: ficheros temporales y logs
+*.jou
+*.log
+*.str
+*.backup.*
+*.wdb
+*.pb
+webtalk*
+hs_err_pid*
+
+# Sistema y editores
+.DS_Store
+Thumbs.db
+*~
+*.swp
