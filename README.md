@@ -1,0 +1,2 @@
+# Trabajo-VHDL
+Nuestro trabajo de VHDL va a consistir en diseñar un juego donde la finalidad sea acertar la clave secreta.
