@@ -1,35 +1,11 @@
 ----------------------------------------------------------------------------------
--- Company: 
--- Engineer: 
--- 
--- Create Date: 17.12.2026 17:40:28
--- Design Name: 
 -- Module Name: detector_flanco - Behavioral
--- Project Name: 
--- Target Devices: 
--- Tool Versions: 
--- Description: 
--- 
--- Dependencies: 
--- 
--- Revision:
--- Revision 0.01 - File Created
--- Additional Comments:
--- 
+-- Description: Genera un pulso de un solo ciclo de reloj cuando din pasa
+--              de 0 a 1. No hace nada en el flanco de bajada.
 ----------------------------------------------------------------------------------
-
 
 library IEEE;
 use IEEE.STD_LOGIC_1164.ALL;
-
--- Uncomment the following library declaration if using
--- arithmetic functions with Signed or Unsigned values
---use IEEE.NUMERIC_STD.ALL;
-
--- Uncomment the following library declaration if instantiating
--- any Xilinx leaf cells in this code.
---library UNISIM;
---use UNISIM.VComponents.all;
 
 entity detector_flanco is
     Port ( clk : in STD_LOGIC;
@@ -40,7 +16,25 @@ end detector_flanco;
 
 architecture Behavioral of detector_flanco is
 
+    signal din_ant   : STD_LOGIC := '0';  -- valor de din en el ciclo anterior
+    signal pulse_reg : STD_LOGIC := '0';
+
 begin
 
+    process (clk)
+    begin
+        if rising_edge(clk) then
+            if reset = '1' then
+                din_ant   <= '0';
+                pulse_reg <= '0';
+            else
+                -- hay flanco de subida si ahora vale 1 y antes valia 0
+                pulse_reg <= din and not din_ant;
+                din_ant   <= din;
+            end if;
+        end if;
+    end process;
+
+    pulse <= pulse_reg;
 
 end Behavioral;
