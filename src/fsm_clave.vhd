@@ -6,6 +6,7 @@
 --              Las esperas las hace el temporizador externo: cada estado
 --              CARGA_x dura un ciclo y lo dispara con su duracion.
 --              Si pasan T_DIGITO ticks sin pulsar a mitad de clave, da error.
+--              Si falla cuando ultimo_intento = 1, se bloquea T_BLOQUEO ticks.
 --              Las duraciones van en ticks (1 tick = 1 ms).
 ----------------------------------------------------------------------------------
 
@@ -17,16 +18,20 @@ entity fsm_clave is
     Generic ( CLAVE : STD_LOGIC_VECTOR (7 downto 0) := "00011011";
               T_DIGITO : natural := 5000;
               T_OK : natural := 3000;
-              T_ERR : natural := 2000);
+              T_ERR : natural := 2000;
+              T_BLOQUEO : natural := 10000);
     Port ( clk : in STD_LOGIC;
            reset : in STD_LOGIC;
            valid : in STD_LOGIC;
            code : in STD_LOGIC_VECTOR (1 downto 0);
            timer_done : in STD_LOGIC;
+           ultimo_intento : in STD_LOGIC := '0';  -- otro fallo bloquea
            timer_start : out STD_LOGIC;
            timer_duration : out STD_LOGIC_VECTOR (15 downto 0);
            led_ok : out STD_LOGIC;
            led_err : out STD_LOGIC;
+           intento_ok : out STD_LOGIC;   -- un ciclo por cada acierto
+           intento_err : out STD_LOGIC;  -- un ciclo por cada fallo
            state_dbg : out STD_LOGIC_VECTOR (2 downto 0));
 end fsm_clave;
 
@@ -38,7 +43,9 @@ architecture Behavioral of fsm_clave is
                       CARGA_OK,      -- dispara el tiempo de acierto
                       OK,            -- clave correcta
                       CARGA_ERR,     -- dispara el tiempo de error
-                      ERR);          -- clave incorrecta o tiempo agotado
+                      ERR,           -- clave incorrecta o tiempo agotado
+                      CARGA_BLOQUEO, -- dispara el tiempo de bloqueo
+                      BLOQUEO);      -- demasiados fallos: ignora los botones
     signal estado, siguiente : t_estado := REPOSO;
 
     signal posicion : unsigned (1 downto 0) := "00";  -- digito que toca
@@ -64,7 +71,8 @@ begin
             else
                 estado <= siguiente;
 
-                if estado = CARGA_OK or estado = CARGA_ERR then
+                if estado = CARGA_OK or estado = CARGA_ERR
+                   or estado = CARGA_BLOQUEO then
                     -- intento terminado: se prepara el siguiente
                     posicion <= "00";
                     fallo    <= '0';
@@ -77,7 +85,8 @@ begin
     end process;
 
     -- Estado siguiente
-    transiciones: process (estado, valid, timer_done, posicion, fallo, coincide)
+    transiciones: process (estado, valid, timer_done, posicion, fallo, coincide,
+                           ultimo_intento)
     begin
         siguiente <= estado;
         case estado is
@@ -93,17 +102,25 @@ begin
                         siguiente <= CARGA_ESPERA;
                     elsif fallo = '0' and coincide = '1' then
                         siguiente <= CARGA_OK;
+                    elsif ultimo_intento = '1' then
+                        siguiente <= CARGA_BLOQUEO;
                     else
                         siguiente <= CARGA_ERR;
                     end if;
                 elsif timer_done = '1' then
-                    siguiente <= CARGA_ERR;
+                    if ultimo_intento = '1' then
+                        siguiente <= CARGA_BLOQUEO;
+                    else
+                        siguiente <= CARGA_ERR;
+                    end if;
                 end if;
             when CARGA_OK =>
                 siguiente <= OK;
             when CARGA_ERR =>
                 siguiente <= ERR;
-            when OK | ERR =>
+            when CARGA_BLOQUEO =>
+                siguiente <= BLOQUEO;
+            when OK | ERR | BLOQUEO =>
                 if timer_done = '1' then
                     siguiente <= REPOSO;
                 end if;
@@ -117,6 +134,8 @@ begin
         timer_duration <= (others => '0');
         led_ok         <= '0';
         led_err        <= '0';
+        intento_ok     <= '0';
+        intento_err    <= '0';
         case estado is
             when REPOSO =>
                 state_dbg <= "000";
@@ -129,6 +148,7 @@ begin
             when CARGA_OK =>
                 state_dbg      <= "011";
                 led_ok         <= '1';
+                intento_ok     <= '1';
                 timer_start    <= '1';
                 timer_duration <= std_logic_vector(to_unsigned(T_OK, 16));
             when OK =>
@@ -137,10 +157,21 @@ begin
             when CARGA_ERR =>
                 state_dbg      <= "101";
                 led_err        <= '1';
+                intento_err    <= '1';
                 timer_start    <= '1';
                 timer_duration <= std_logic_vector(to_unsigned(T_ERR, 16));
             when ERR =>
                 state_dbg <= "110";
+                led_err   <= '1';
+            when CARGA_BLOQUEO =>
+                -- mismo codigo que BLOQUEO: solo dura un ciclo
+                state_dbg      <= "111";
+                led_err        <= '1';
+                intento_err    <= '1';
+                timer_start    <= '1';
+                timer_duration <= std_logic_vector(to_unsigned(T_BLOQUEO, 16));
+            when BLOQUEO =>
+                state_dbg <= "111";
                 led_err   <= '1';
         end case;
     end process;
