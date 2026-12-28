@@ -17,7 +17,9 @@ entity top_clave is
               CLAVE : STD_LOGIC_VECTOR (7 downto 0) := "00011011";
               T_DIGITO : natural := 5000;    -- maximo entre digitos
               T_OK : natural := 3000;        -- duracion del LED de acierto
-              T_ERR : natural := 2000);      -- duracion del LED de error
+              T_ERR : natural := 2000;       -- duracion del LED de error
+              T_BLOQUEO : natural := 10000;  -- duracion del bloqueo
+              MAX_FALLOS : positive := 3);   -- fallos seguidos para bloquear
     Port ( CLK : in STD_LOGIC;
            cpu_resetn : in STD_LOGIC;
            BTN : in STD_LOGIC_VECTOR (3 downto 0);
@@ -35,6 +37,9 @@ architecture Structural of top_clave is
     signal timer_start    : STD_LOGIC;
     signal timer_duration : STD_LOGIC_VECTOR (15 downto 0);
     signal timer_done     : STD_LOGIC;
+    signal intento_ok     : STD_LOGIC;
+    signal intento_err    : STD_LOGIC;
+    signal ultimo_intento : STD_LOGIC;
 
 begin
 
@@ -75,17 +80,29 @@ begin
         generic map ( CLAVE => CLAVE,
                       T_DIGITO => T_DIGITO,
                       T_OK => T_OK,
-                      T_ERR => T_ERR)
+                      T_ERR => T_ERR,
+                      T_BLOQUEO => T_BLOQUEO)
         port map ( clk => CLK,
                    reset => reset,
                    valid => valid,
                    code => code,
                    timer_done => timer_done,
+                   ultimo_intento => ultimo_intento,
                    timer_start => timer_start,
                    timer_duration => timer_duration,
                    led_ok => LED(0),
                    led_err => LED(1),
+                   intento_ok => intento_ok,
+                   intento_err => intento_err,
                    state_dbg => LED(4 downto 2));
+
+    intentos: entity work.contador_intentos
+        generic map ( MAX_FALLOS => MAX_FALLOS)
+        port map ( clk => CLK,
+                   reset => reset,
+                   intento_ok => intento_ok,
+                   intento_err => intento_err,
+                   ultimo_intento => ultimo_intento);
 
     monoestable: entity work.temporizador
         port map ( clk => CLK,

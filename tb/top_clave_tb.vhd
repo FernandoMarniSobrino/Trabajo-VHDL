@@ -44,7 +44,9 @@ DIVISOR: positive;
 N_TICKS: positive;
 T_DIGITO: natural;
 T_OK: natural;
-T_ERR: natural
+T_ERR: natural;
+T_BLOQUEO: natural;
+MAX_FALLOS: positive
 );
 port (
 CLK: in  STD_LOGIC;
@@ -66,12 +68,14 @@ constant T_PULSA: time := 30 us;
 constant T_SUELTA: time := 30 us;
 constant TICKS_DIGITO: natural := 500;
 constant TICKS_LED: natural := 200;
+constant TICKS_BLOQUEO: natural := 800;
 
 --LED = estado (3 bits) & error & correcto
 constant LED_REPOSO: STD_LOGIC_VECTOR (4 downto 0) := "00000";
 constant LED_ESPERA: STD_LOGIC_VECTOR (4 downto 0) := "01000";
 constant LED_OK: STD_LOGIC_VECTOR (4 downto 0) := "10001";
 constant LED_ERR: STD_LOGIC_VECTOR (4 downto 0) := "11010";
+constant LED_BLOQUEO: STD_LOGIC_VECTOR (4 downto 0) := "11110";
 
 begin
 uut: top_clave
@@ -80,7 +84,9 @@ DIVISOR => 100,
 N_TICKS => 20,
 T_DIGITO => TICKS_DIGITO,
 T_OK => TICKS_LED,
-T_ERR => TICKS_LED
+T_ERR => TICKS_LED,
+T_BLOQUEO => TICKS_BLOQUEO,
+MAX_FALLOS => 3
 )
 port map (
 CLK => CLK,
@@ -110,6 +116,16 @@ assert LED = esperado
 report "Error: " & texto & ". LED = " & integer'image(to_integer(unsigned(LED))) &
 ", esperado " & integer'image(to_integer(unsigned(esperado)))
 severity error;
+end procedure;
+
+procedure clave_mal is
+begin
+pulsa("0001"); pulsa("0010"); pulsa("0100"); pulsa("0001");
+end procedure;
+
+procedure clave_bien is
+begin
+pulsa("0001"); pulsa("0010"); pulsa("0100"); pulsa("1000");
 end procedure;
 
 procedure pon_reset is
@@ -146,6 +162,7 @@ comprueba(LED_ERR, "el primer digito mal no da error");
 wait for TICKS_LED * 1 us;
 
 report "--- Prueba 4: tiempo agotado ---" severity note;
+pon_reset;  --borra los fallos de las pruebas 2 y 3
 pulsa("0001");
 wait for (TICKS_DIGITO + 20) * 1 us;
 comprueba(LED_ERR, "no salta el tiempo maximo entre digitos");
@@ -170,6 +187,42 @@ pon_reset;
 comprueba(LED_REPOSO, "el reset no cancela el intento");
 pulsa("0001"); pulsa("0010"); pulsa("0100"); pulsa("1000");
 comprueba(LED_OK, "tras el reset no se acepta la clave");
+
+report "--- Prueba 8: bloqueo tras 3 fallos seguidos ---" severity note;
+pon_reset;
+for i in 1 to 2 loop
+clave_mal;
+comprueba(LED_ERR, "los dos primeros fallos no deben bloquear");
+wait for TICKS_LED * 1 us;
+end loop;
+clave_mal;
+comprueba(LED_BLOQUEO, "el tercer fallo no bloquea");
+clave_bien;
+comprueba(LED_BLOQUEO, "el bloqueo no ignora los botones");
+wait for TICKS_BLOQUEO * 1 us;
+comprueba(LED_REPOSO, "no termina el bloqueo");
+clave_mal;
+comprueba(LED_ERR, "tras el bloqueo no se empieza a contar de cero");
+wait for TICKS_LED * 1 us;
+
+report "--- Prueba 9: un acierto borra los fallos ---" severity note;
+clave_mal;
+wait for TICKS_LED * 1 us;
+clave_bien;
+comprueba(LED_OK, "no se acepta la clave en el ultimo intento");
+wait for TICKS_LED * 1 us;
+for i in 1 to 2 loop
+clave_mal;
+comprueba(LED_ERR, "el acierto no ha borrado los fallos");
+wait for TICKS_LED * 1 us;
+end loop;
+
+report "--- Prueba 10: el tiempo agotado cuenta como fallo ---" severity note;
+pulsa("0001");
+wait for (TICKS_DIGITO + 20) * 1 us;
+comprueba(LED_BLOQUEO, "agotar el tiempo no cuenta como tercer fallo");
+pon_reset;
+comprueba(LED_REPOSO, "el reset no quita el bloqueo");
 
 report "Simulacion terminada" severity note;
 wait;
