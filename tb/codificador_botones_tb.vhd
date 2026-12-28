@@ -42,19 +42,19 @@ component codificador_botones
 port (
 clk: in  STD_LOGIC;
 reset: in  STD_LOGIC;
-pulse_cb: in  STD_LOGIC;
+pulse_cb: in  STD_LOGIC_VECTOR (3 downto 0);
 valid: out STD_LOGIC;
 multi: out STD_LOGIC;
-code: in  STD_LOGIC_VECTOR (1 downto 0)
+code: out STD_LOGIC_VECTOR (1 downto 0)
 );
 end component;
 
 signal clk: STD_LOGIC := '0';
 signal reset: STD_LOGIC := '1';
-signal pulse_cb: STD_LOGIC := '0';
+signal pulse_cb: STD_LOGIC_VECTOR (3 downto 0) := "0000";
 signal valid: STD_LOGIC;
 signal multi: STD_LOGIC;
-signal code: STD_LOGIC_VECTOR (1 downto 0) := "00";
+signal code: STD_LOGIC_VECTOR (1 downto 0);
 constant CLK_PERIOD: time := 10 ns;
 
 begin
@@ -71,14 +71,14 @@ clk <= not clk after CLK_PERIOD / 2;
 
 stim_proc: process
 --pulso de un ciclo
-procedure pulsa (c : in STD_LOGIC_VECTOR (1 downto 0)) is
+procedure pulsa (b : in STD_LOGIC_VECTOR (3 downto 0)) is
 begin
 wait until rising_edge(clk);
-code <= c;
-pulse_cb <= '1';
+pulse_cb <= b;
 wait until rising_edge(clk);
-pulse_cb <= '0';
+pulse_cb <= "0000";
 end procedure;
+variable boton : STD_LOGIC_VECTOR (3 downto 0);
 begin
 --reset incial
 reset <= '1';
@@ -91,7 +91,9 @@ severity error;
 
 --prueba 1: pulsacion por cada codigo
 for i in 0 to 3 loop
-pulsa(std_logic_vector(to_unsigned(i, 2)));
+boton := "0000";
+boton(i) := '1';
+pulsa(boton);
 wait until valid = '1' for 10 * CLK_PERIOD;
 assert valid = '1'
 report "Error: valid no se activo para el codigo " &
@@ -100,19 +102,25 @@ severity error;
 assert multi = '0'
 report "Error: multi activo con una sola pulsacion"
 severity error;
+assert code = std_logic_vector(to_unsigned(i, 2))
+report "Error: code no corresponde al boton " & integer'image(i)
+severity error;
+wait for 3 * CLK_PERIOD / 2;
+assert valid = '0'
+report "Error: valid dura mas de un ciclo"
+severity error;
 wait for 10 * CLK_PERIOD;
 end loop;
 
---prueba 2: dos pulsaciones seguidas
-pulsa("01");
-pulsa("10");
-wait for 5 * CLK_PERIOD;
-report "Prueba 2: multi = " & STD_LOGIC'image(multi) &", valid = " & STD_LOGIC'image(valid)
-severity note;
+--prueba 2: dos botones a la vez
+pulsa("0110");
+wait for CLK_PERIOD / 2;
+assert multi = '1' and valid = '0'
+report "Error: dos botones a la vez deben dar multi y no valid"
+severity error;
 wait for 10 * CLK_PERIOD;
-
 --prueba 3: reset en la mitad de una pulsacion
-pulsa("11");
+pulsa("1000");
 reset <= '1';
 wait for 2 * CLK_PERIOD;
 reset <= '0';
